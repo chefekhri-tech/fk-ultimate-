@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FK+ ULTIMATE – FULL STACK</title>
+    <style>
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body {
+            background: #0a0e1a;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            color: #b0ffe0;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        .container {
+            max-width: 600px;
+            width: 100%;
+            background: #0f1a24;
+            border: 2px solid #2affb6;
+            border-radius: 40px;
+            padding: 30px;
+            box-shadow: 0 0 40px #2affb6;
+        }
+        h1 {
+            text-align: center;
+            background: linear-gradient(135deg, #aaffdd, #2affb6);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 20px;
+        }
+        .section {
+            background: #11212e;
+            border-radius: 30px;
+            padding: 20px;
+            margin-bottom: 20px;
+            border: 1px solid #2affb6;
+        }
+        input, button {
+            width: 100%;
+            padding: 12px;
+            margin: 8px 0;
+            border-radius: 40px;
+            border: none;
+            font-size: 16px;
+        }
+        input {
+            background: #1a2a34;
+            color: white;
+            border: 2px solid #2a5a4c;
+        }
+        button {
+            background: transparent;
+            border: 2px solid #2affb6;
+            color: #2affb6;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        button:hover {
+            background: #2affb6;
+            color: black;
+        }
+        .status {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-top: 10px;
+        }
+        .led {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: red;
+        }
+        .led.online { background: #2affb6; box-shadow: 0 0 10px #2affb6; }
+        .prediction-box {
+            font-size: 4rem;
+            font-weight: bold;
+            text-align: center;
+            background: #1f3a48;
+            border-radius: 60px;
+            padding: 10px;
+            border-left: 8px solid #f0c45a;
+            color: #f0c45a;
+            margin: 15px 0;
+        }
+        .history {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            justify-content: center;
+            margin: 15px 0;
+        }
+        .history-item {
+            width: 50px;
+            height: 50px;
+            background: #1f3a48;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            font-weight: bold;
+            border: 2px solid #2affb6;
+        }
+        .stats-row {
+            display: flex;
+            justify-content: space-between;
+            margin: 10px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🐸 FK+ ULTIMATE</h1>
+
+        <!-- Login Section -->
+        <div class="section">
+            <h3>🔐 Login</h3>
+            <input type="text" id="userId" placeholder="Enter your user ID" value="frog_master">
+            <button id="loginBtn">Login / Register</button>
+            <div class="status">
+                <span class="led" id="connLed"></span>
+                <span id="connStatus">Not connected</span>
+            </div>
+            <div id="tokenDisplay" style="word-break: break-all; font-size: 0.8rem; color: #aaa;"></div>
+        </div>
+
+        <!-- Game Section -->
+        <div class="section">
+            <h3>🎲 Game</h3>
+            <button id="predictBtn" disabled>🔮 Get Prediction</button>
+            <div class="prediction-box" id="prediction">?</div>
+            <div class="stats-row">
+                <span>Confidence: <span id="confidence">0%</span></span>
+                <span>Risk: <span id="risk">-</span></span>
+            </div>
+            <button id="submitGameBtn" disabled>📥 Submit Actual Result</button>
+            <input type="number" id="actualLeaf" min="1" max="5" value="1" placeholder="Actual leaf">
+        </div>
+
+        <!-- History & Stats -->
+        <div class="section">
+            <h3>📊 History</h3>
+            <div class="history" id="historyList"></div>
+            <div class="stats-row">
+                <span>Games: <span id="totalGames">0</span></span>
+                <span>Accuracy: <span id="accuracy">0%</span></span>
+            </div>
+        </div>
+
+        <!-- Simulation -->
+        <div class="section">
+            <h3>🧪 Simulation</h3>
+            <button id="simulateBtn">Run 10,000 Rounds</button>
+            <div id="simResult"></div>
+        </div>
+
+        <div style="text-align: center; font-size: 0.8rem; margin-top: 20px;">
+            ⚡ Full‑stack · JWT · Bayesian · Node.js
+        </div>
+    </div>
+
+    <script>
+        // ==================== CONFIG ====================
+        const API_BASE = 'http://localhost:3000/api'; // Change to your backend URL
+        let token = localStorage.getItem('fk_token');
+        let userId = localStorage.getItem('fk_userId') || 'frog_master';
+        let connected = false;
+        let history = []; // local copy of last 10 results
+        let predictions = [];
+
+        // DOM elements
+        const userIdInput = document.getElementById('userId');
+        const loginBtn = document.getElementById('loginBtn');
+        const connLed = document.getElementById('connLed');
+        const connStatus = document.getElementById('connStatus');
+        const tokenDisplay = document.getElementById('tokenDisplay');
+        const predictBtn = document.getElementById('predictBtn');
+        const predictionSpan = document.getElementById('prediction');
+        const confidenceSpan = document.getElementById('confidence');
+        const riskSpan = document.getElementById('risk');
+        const submitGameBtn = document.getElementById('submitGameBtn');
+        const actualLeafInput = document.getElementById('actualLeaf');
+        const historyList = document.getElementById('historyList');
+        const totalGamesSpan = document.getElementById('totalGames');
+        const accuracySpan = document.getElementById('accuracy');
+        const simulateBtn = document.getElementById('simulateBtn');
+        const simResult = document.getElementById('simResult');
+
+        // ==================== UTILS ====================
+        function updateConnectionStatus(online) {
+            connected = online;
+            if (online) {
+                connLed.className = 'led online';
+                connStatus.innerText = 'Connected';
+                predictBtn.disabled = false;
+                submitGameBtn.disabled = false;
+            } else {
+                connLed.className = 'led';
+                connStatus.innerText = 'Not connected';
+                predictBtn.disabled = true;
+                submitGameBtn.disabled = true;
+            }
+        }
+
+        function displayToken(t) {
+            if (t) tokenDisplay.innerText = `Token: ${t.substring(0, 20)}...`;
+            else tokenDisplay.innerText = '';
+        }
+
+        // ==================== API CALLS ====================
+        async function login() {
+            userId = userIdInput.value.trim() || 'anonymous';
+            try {
+                const res = await fetch(`${API_BASE}/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ userId })
+                });
+                const data = await res.json();
+                if (data.token) {
+                    token = data.token;
+                    localStorage.setItem('fk_token', token);
+                    localStorage.setItem('fk_userId', userId);
+                    displayToken(token);
+                    // Register user
+                    await fetch(`${API_BASE}/users`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ userId })
+                    });
+                    updateConnectionStatus(true);
+                } else {
+                    throw new Error('No token');
+                }
+            } catch (e) {
+                console.warn('Login failed, using offline mode?', e);
+                // For demo, we still allow offline mode (but no API calls)
+                updateConnectionStatus(false);
+            }
+        }
+
+        async function fetchPrediction() {
+            if (!token) return null;
+            try {
+                const res = await fetch(`${API_BASE}/predict/${userId}`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (!res.ok) throw new Error('API error');
+                const data = await res.json();
+                if (data.success) return data;
+            } catch (e) {
+                console.warn('Prediction fetch failed', e);
+            }
+            return null;
+        }
+
+        async function submitGame(actual, predicted) {
+            if (!token) return;
+            try {
+                await fetch(`${API_BASE}/games`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify({ user_id: userId, actual, predicted, leaf_count: 5 })
+                });
+            } catch (e) {
+                console.warn('Submit game failed', e);
+            }
+        }
+
+        async function runSimulation() {
+            if (!token) {
+                simResult.innerText = 'Please login first.';
+                return;
+            }
+            try {
+                const res = await fetch(`${API_BASE}/simulate?userId=${userId}&rounds=10000`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                const data = await res.json();
+                if (data.success) {
+                    simResult.innerText = `Simulation accuracy: ${(data.accuracy * 100).toFixed(2)}%`;
+                } else {
+                    simResult.innerText = 'Simulation failed.';
+                }
+            } catch (e) {
+                simResult.innerText = 'Error connecting to server.';
+            }
+        }
+
+        // ==================== UI UPDATE ====================
+        async function updateUI() {
+            if (!connected) {
+                // Offline mode: use local random fallback (just for demo)
+                const random = Math.floor(Math.random() * 5) + 1;
+                predictionSpan.innerText = random;
+                confidenceSpan.innerText = '20%';
+                riskSpan.innerText = 'medium';
+                return;
+            }
+
+            const predData = await fetchPrediction();
+            if (predData) {
+                predictionSpan.innerText = predData.prediction;
+                confidenceSpan.innerText = predData.confidence.toFixed(1) + '%';
+                const conf = predData.confidence;
+                let risk = 'medium';
+                if (conf >= 40) risk = 'low';
+                else if (conf < 20) risk = 'high';
+                riskSpan.innerText = risk;
+            } else {
+                // fallback
+                predictionSpan.innerText = '?';
+                confidenceSpan.innerText = '0%';
+                riskSpan.innerText = '-';
+            }
+        }
+
+        function addHistory(leaf) {
+            history.push(leaf);
+            if (history.length > 10) history.shift();
+            renderHistory();
+            totalGamesSpan.innerText = history.length;
+            // Simple accuracy based on last predictions? We'll keep a separate array
+            // For simplicity, we won't compute accuracy here.
+        }
+
+        function renderHistory() {
+            historyList.innerHTML = '';
+            history.forEach(leaf => {
+                const div = document.createElement('div');
+                div.className = 'history-item';
+                div.innerText = leaf;
+                historyList.appendChild(div);
+            });
+            // Fill empty slots
+            for (let i = history.length; i < 10; i++) {
+                const div = document.createElement('div');
+                div.className = 'history-item';
+                div.innerText = '?';
+                div.style.opacity = '0.3';
+                historyList.appendChild(div);
+            }
+        }
+
+        // ==================== EVENT LISTENERS ====================
+        loginBtn.addEventListener('click', async () => {
+            await login();
+            await updateUI();
+        });
+
+        predictBtn.addEventListener('click', async () => {
+            await updateUI();
+        });
+
+        submitGameBtn.addEventListener('click', async () => {
+            const actual = parseInt(actualLeafInput.value);
+            if (isNaN(actual) || actual < 1 || actual > 5) {
+                alert('Enter a leaf between 1 and 5');
+                return;
+            }
+            const pred = parseInt(predictionSpan.innerText);
+            if (isNaN(pred) || pred < 1) {
+                alert('Get a prediction first');
+                return;
+            }
+            addHistory(actual);
+            predictions.push({ pred, actual });
+            await submitGame(actual, pred);
+            await updateUI(); // refresh prediction
+        });
+
+        simulateBtn.addEventListener('click', runSimulation);
+
+        // ==================== INIT ====================
+        (async function() {
+            if (token) {
+                displayToken(token);
+                userIdInput.value = localStorage.getItem('fk_userId') || 'frog_master';
+                // Try to connect with stored token
+                try {
+                    // Validate token by fetching a prediction
+                    const pred = await fetchPrediction();
+                    if (pred) {
+                        updateConnectionStatus(true);
+                        await updateUI();
+                    } else {
+                        updateConnectionStatus(false);
+                    }
+                } catch {
+                    updateConnectionStatus(false);
+                }
+            }
+            renderHistory();
+        })();
+    </script>
+</body>
+</html>
