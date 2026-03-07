@@ -130,3 +130,14 @@ app.listen(PORT, () => {
     console.log(`   GET   /api/predict/:userId`);
     console.log(`   GET   /api/simulate`);
 });
+app.get('/', (req, res) => {
+  res.send('Server is running');
+});
+
+app.post('/api/login', (req, res) => {
+  res.json({
+    success: true,
+    userId: "frog_master",
+    token: "demo-token"
+  });
+});
